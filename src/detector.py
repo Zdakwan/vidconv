@@ -8,9 +8,36 @@ from ultralytics import YOLO
 
 
 class ProductDetector:
-    def __init__(self, model_path: str | Path, class_names: list[str]) -> None:
+    def __init__(self, model_path: str | Path, class_names: list[str], ood_path: str | Path | None = None) -> None:
         self.model = YOLO(str(model_path))
         self.class_names = class_names
+        self.ood_guard = self._load_guard(model_path, ood_path)
+
+    @staticmethod
+    def _load_guard(model_path, ood_path):
+        """Guardrail OOD bersifat opsional: aktif hanya jika ood_bank.npz ada di samping best.pt."""
+        path = Path(ood_path) if ood_path else Path(model_path).with_name("ood_bank.npz")
+        if not path.exists():
+            return None
+        try:
+            try:
+                from .ood_guard import OODGuard
+            except ImportError:
+                from src.ood_guard import OODGuard
+            return OODGuard().load(path)
+        except Exception as exc:
+            print(f"[OOD] guardrail dinonaktifkan: {exc}")
+            return None
+
+    @staticmethod
+    def _crop(frame: np.ndarray, x1: int, y1: int, x2: int, y2: int, margin: float = 0.05):
+        h, w = frame.shape[:2]
+        bw, bh = x2 - x1, y2 - y1
+        cx1, cy1 = max(int(x1 - margin * bw), 0), max(int(y1 - margin * bh), 0)
+        cx2, cy2 = min(int(x2 + margin * bw), w), min(int(y2 + margin * bh), h)
+        if cx2 - cx1 < 10 or cy2 - cy1 < 10:
+            return None
+        return frame[cy1:cy2, cx1:cx2]
 
     def detect(
         self,
@@ -19,6 +46,7 @@ class ProductDetector:
         min_area: int = 1_500,
         min_aspect_ratio: float = 0.25,
         max_aspect_ratio: float = 4.0,
+        use_ood: bool = True,
     ) -> tuple[list[dict], list[dict]]:
         results = self.model.predict(frame, conf=max(0.01, confidence_threshold * 0.5), verbose=False)
         detections: list[dict] = []
@@ -36,6 +64,7 @@ class ProductDetector:
                 area = width * height
                 aspect_ratio = width / height
                 reason = None
+                ood_score = None
 
                 if conf < confidence_threshold:
                     reason = "confidence_below_threshold"
@@ -43,6 +72,12 @@ class ProductDetector:
                     reason = "bbox_area_too_small"
                 elif not (min_aspect_ratio <= aspect_ratio <= max_aspect_ratio):
                     reason = "invalid_aspect_ratio"
+                elif use_ood and self.ood_guard is not None and cls_id in self.ood_guard.bank:
+                    crop = self._crop(frame, x1, y1, x2, y2)
+                    if crop is not None:
+                        known, ood_score = self.ood_guard.is_known(crop, cls_id)
+                        if not known:
+                            reason = "out_of_distribution"
 
                 class_name = self.class_names[cls_id] if 0 <= cls_id < len(self.class_names) else "unknown"
                 item = {
@@ -53,6 +88,7 @@ class ProductDetector:
                     "reason": reason,
                     "area": area,
                     "aspect_ratio": aspect_ratio,
+                    "ood_score": ood_score,
                 }
                 if reason is None:
                     detections.append(item)

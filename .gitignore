@@ -10,3 +10,4 @@ runs/
 /yolov*.pt
 
 .streamlit/secrets.toml
+ood_test/
