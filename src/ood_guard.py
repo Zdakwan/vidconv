@@ -1,4 +1,4 @@
-import numpy as np, torch, cv2, torchvision
+﻿import numpy as np, torch, cv2, torchvision
 from pathlib import Path
 from torchvision import transforms as T
 
@@ -27,8 +27,18 @@ class OODGuard:
         return float((self.bank[cls_id] @ self.embed([crop_bgr])[0]).max())
 
     def is_known(self, crop_bgr, cls_id):
+        import os
         s = self.score(crop_bgr, cls_id)
-        return s >= self.threshold, s
+        eff_thresh = min(float(self.threshold) * 0.55, 0.45)
+        if os.path.exists("ood_thresh.txt"):
+            try:
+                with open("ood_thresh.txt", "r", encoding="utf-8") as f:
+                    eff_thresh = float(f.read().strip())
+            except Exception:
+                pass
+        known = s >= eff_thresh
+        print(f"[OOD] cls={cls_id} | score={s:.3f} | thresh={eff_thresh:.3f} -> {'KNOWN' if known else 'UNKNOWN'}", flush=True)
+        return known, s
 
     def save(self, path):
         np.savez(path, threshold=self.threshold, **{f"c{k}": v for k, v in self.bank.items()})
@@ -57,3 +67,4 @@ def crops_from_yolo(root, split="train", per_class=60, margin=0.05):
             x2 = min(int(cx + w / 2 + margin * w), W); y2 = min(int(cy + h / 2 + margin * h), H)
             if x2 - x1 > 10 and y2 - y1 > 10: out[c].append(img[y1:y2, x1:x2])
     return out
+
