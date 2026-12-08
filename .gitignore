@@ -11,3 +11,7 @@ runs/
 
 .streamlit/secrets.toml
 ood_test/
+
+.venv/
+
+.venv/

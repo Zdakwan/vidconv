@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import io
 import time
@@ -68,10 +68,10 @@ class SnapshotTrack:
 def unknown_log_row(unknown: dict, source: str | None = None) -> dict:
     row = {
         "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        "confidence": round(unknown["confidence"], 3),
-        "reason": unknown["reason"],
-        "area": unknown["area"],
-        "aspect_ratio": round(unknown["aspect_ratio"], 3),
+        "confidence": round(float(unknown.get("confidence", 0.0)), 3),
+        "reason": unknown.get("reason", "-"),
+        "area": int(unknown.get("area", 0)),
+        "aspect_ratio": round(float(unknown.get("aspect_ratio", 0.0)), 3),
     }
     if source is not None:
         row = {"file": source, **row}
@@ -112,13 +112,21 @@ def load_detector(model_path: str, class_names: tuple[str, ...]) -> ProductDetec
     return ProductDetector(model_path, list(class_names))
 
 
+def resolve_model_path(raw_path: str) -> Path:
+    path = Path(raw_path.strip()).expanduser() if raw_path.strip() else DEFAULT_MODEL_PATH
+    if not path.is_absolute():
+        base_dir = Path(__file__).resolve().parent
+        path = (base_dir / path).resolve()
+    return path
+
+
 # --------------------------------------------------------------------------- #
 # Sidebar & tampilan metrik
 # --------------------------------------------------------------------------- #
 def sidebar() -> dict:
     st.sidebar.header("Konfigurasi")
     input_mode = st.sidebar.radio("Mode input", [MODE_UPLOAD, MODE_BROWSER, MODE_OPENCV])
-    model_path = st.sidebar.text_input("Path model YOLO", value=str(DEFAULT_MODEL_PATH))
+    model_path_str = st.sidebar.text_input("Path model YOLO", value=str(DEFAULT_MODEL_PATH))
     confidence = st.sidebar.slider("Confidence threshold", 0.05, 0.95, 0.50, 0.05)
     min_area = st.sidebar.number_input("Minimum area bbox", min_value=100, max_value=100_000, value=1_500, step=100)
     line_position = 55
@@ -126,14 +134,14 @@ def sidebar() -> dict:
     if input_mode != MODE_UPLOAD:
         line_position = st.sidebar.slider("Posisi garis counting (%)", 10, 90, 55, 1)
     if input_mode == MODE_OPENCV:
-        camera_index = st.sidebar.number_input("Camera index", min_value=0, max_value=10, value=0, step=1)
+        camera_index = int(st.sidebar.number_input("Camera index", min_value=0, max_value=10, value=0, step=1))
     return {
         "mode": input_mode,
-        "model_path": Path(model_path),
-        "confidence": confidence,
-        "line_position": line_position,
+        "model_path": resolve_model_path(model_path_str),
+        "confidence": float(confidence),
+        "line_position": int(line_position),
         "min_area": int(min_area),
-        "camera_index": int(camera_index),
+        "camera_index": camera_index,
     }
 
 
@@ -247,21 +255,24 @@ def analyze_image(
         confidence_threshold=settings["confidence"],
         min_area=settings["min_area"],
     )
-    known = [item for item in detections if item["class_name"] != "unknown"]
-    best = max(known, key=lambda item: item["confidence"]) if known else None
+    known = [item for item in detections if item.get("class_name") != "unknown"]
+    best = max(known, key=lambda item: float(item.get("confidence", 0.0))) if known else None
     if best is not None:
         predicted = best["class_name"]
-    elif detections:
+    elif unknowns or detections:
         predicted = "unknown"
     else:
         predicted = "tidak terdeteksi"
 
     counts = {cls: 0 for cls in class_names}
     for item in known:
-        counts[item["class_name"]] = counts.get(item["class_name"], 0) + 1
+        cls_name = item.get("class_name")
+        if cls_name in counts:
+            counts[cls_name] += 1
 
-    tracks = [SnapshotTrack(idx + 1, item["centroid"]) for idx, item in enumerate(detections)]
-    output = draw_overlay(frame, detections, tracks, line_y=-10)  # garis di luar frame
+    all_objs = detections if detections else unknowns
+    tracks = [SnapshotTrack(idx + 1, item["centroid"]) for idx, item in enumerate(all_objs) if "centroid" in item]
+    output = draw_overlay(frame, all_objs, tracks, line_y=-10)  # garis di luar frame
     ok, encoded = cv2.imencode(".jpg", output)
 
     return {
@@ -269,19 +280,19 @@ def analyze_image(
         "error": None,
         "expected": expected,
         "predicted": predicted,
-        "confidence": best["confidence"] if best else None,
+        "confidence": float(best["confidence"]) if best else None,
         "counts": counts,
         "unknown_count": len(unknowns),
-        "num_objects": len(detections),
+        "num_objects": len(known) + len(unknowns),
         "unknown_logs": [unknown_log_row(item, source=name) for item in unknowns],
         "detections": [
             {
-                "kelas": item["class_name"],
-                "confidence": round(item["confidence"], 3),
-                "bbox": item["bbox"],
-                "alasan_unknown": item["reason"] or "-",
+                "kelas": item.get("class_name", "unknown"),
+                "confidence": round(float(item.get("confidence", 0.0)), 3),
+                "bbox": item.get("bbox"),
+                "alasan_unknown": item.get("reason") or "-",
             }
-            for item in detections
+            for item in all_objs
         ],
         "annotated": encoded.tobytes() if ok else None,
     }
@@ -357,7 +368,7 @@ def render_upload_results(results: list[dict], class_names: list[str]) -> None:
     st.subheader("Detail per gambar")
     per_page = 12
     pages = max(1, (len(valid) + per_page - 1) // per_page)
-    page = st.number_input("Halaman", min_value=1, max_value=pages, value=1, step=1) if pages > 1 else 1
+    page = int(st.number_input("Halaman", min_value=1, max_value=pages, value=1, step=1)) if pages > 1 else 1
     grid = st.columns(3)
     for idx, item in enumerate(valid[(page - 1) * per_page : page * per_page]):
         with grid[idx % 3]:
@@ -395,6 +406,8 @@ def run_upload_mode(detector: ProductDetector, settings: dict, class_names: list
     else:
         folder_text = st.text_input("Path folder gambar", value=str(RAW_DATASET_DIR))
         folder = Path(folder_text).expanduser()
+        if not folder.is_absolute():
+            folder = (Path(__file__).resolve().parent / folder).resolve()
         if folder.is_dir():
             items = collect_folder_images(folder)
         else:
