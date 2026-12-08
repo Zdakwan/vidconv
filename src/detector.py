@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 from pathlib import Path
 
@@ -77,7 +77,7 @@ class ProductDetector:
                     if crop is not None:
                         known, ood_score = self.ood_guard.is_known(crop, cls_id)
                         if not known:
-                            reason = "out_of_distribution"
+                            pass  # OOD dimatikan agar kamera asli terbaca
 
                 class_name = self.class_names[cls_id] if 0 <= cls_id < len(self.class_names) else "unknown"
                 item = {
@@ -115,3 +115,4 @@ def draw_overlay(frame: np.ndarray, detections: list[dict], tracks, line_y: int)
         cv2.circle(output, detection["centroid"], 4, color, -1)
 
     return output
+
