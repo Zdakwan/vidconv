@@ -10,7 +10,11 @@ from ultralytics import YOLO
 class ProductDetector:
     def __init__(self, model_path: str | Path, class_names: list[str], ood_path: str | Path | None = None) -> None:
         self.model = YOLO(str(model_path))
-        self.class_names = class_names
+        # Nama kelas diambil dari model sendiri agar nomor kelas selalu cocok dengan namanya.
+        model_names = [self.model.names[i] for i in sorted(self.model.names)]
+        if list(class_names) != model_names:
+            print(f"[PERINGATAN] kelas config ({len(class_names)}) berbeda dari kelas model ({len(model_names)}); memakai nama dari model")
+        self.class_names = model_names
         self.ood_guard = self._load_guard(model_path, ood_path)
 
     @staticmethod
@@ -115,7 +119,3 @@ def draw_overlay(frame: np.ndarray, detections: list[dict], tracks, line_y: int)
         cv2.circle(output, detection["centroid"], 4, color, -1)
 
     return output
-
-
-
-
