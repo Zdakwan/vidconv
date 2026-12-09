@@ -48,7 +48,7 @@ class ProductDetector:
         max_aspect_ratio: float = 4.0,
         use_ood: bool = True,
     ) -> tuple[list[dict], list[dict]]:
-        results = self.model.predict(frame, conf=max(0.01, confidence_threshold * 0.5), verbose=False)
+        results = self.model.predict(frame, conf=max(0.01, confidence_threshold * 0.5), agnostic_nms=True, verbose=False)
         detections: list[dict] = []
         unknowns: list[dict] = []
 
@@ -115,5 +115,7 @@ def draw_overlay(frame: np.ndarray, detections: list[dict], tracks, line_y: int)
         cv2.circle(output, detection["centroid"], 4, color, -1)
 
     return output
+
+
 
 

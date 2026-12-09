@@ -129,6 +129,9 @@ def sidebar() -> dict:
     model_path_str = st.sidebar.text_input("Path model YOLO", value=str(DEFAULT_MODEL_PATH))
     confidence = st.sidebar.slider("Confidence threshold", 0.05, 0.95, 0.50, 0.05)
     min_area = st.sidebar.number_input("Minimum area bbox", min_value=100, max_value=100_000, value=1_500, step=100)
+    use_ood = st.sidebar.checkbox("Aktifkan OOD Guard", value=True)
+    ood_threshold = st.sidebar.slider("OOD threshold", 0.10, 0.95, 0.40, 0.01)
+    open("ood_thresh.txt", "w", encoding="utf-8").write(f"{ood_threshold:.2f}")
     line_position = 55
     camera_index = 0
     if input_mode != MODE_UPLOAD:
@@ -141,6 +144,7 @@ def sidebar() -> dict:
         "confidence": float(confidence),
         "line_position": int(line_position),
         "min_area": int(min_area),
+        "use_ood": use_ood,
         "camera_index": camera_index,
     }
 
@@ -254,6 +258,7 @@ def analyze_image(
         frame,
         confidence_threshold=settings["confidence"],
         min_area=settings["min_area"],
+        use_ood=settings.get("use_ood", True),
     )
     known = [item for item in detections if item.get("class_name") != "unknown"]
     best = max(known, key=lambda item: float(item.get("confidence", 0.0))) if known else None
@@ -465,6 +470,7 @@ class BrowserCameraProcessor(VideoProcessorBase):
             image,
             confidence_threshold=settings["confidence"],
             min_area=settings["min_area"],
+            use_ood=settings.get("use_ood", True),
         )
 
         with self.lock:
@@ -589,6 +595,7 @@ def run_opencv_camera(detector: ProductDetector, settings: dict, class_names: li
                 frame,
                 confidence_threshold=settings["confidence"],
                 min_area=settings["min_area"],
+                use_ood=settings.get("use_ood", True),
             )
             tracks = st.session_state.tracker.update(detections)
             st.session_state.counter.apply(tracks, line_y)
