@@ -48,7 +48,7 @@ class ProductDetector:
         max_aspect_ratio: float = 4.0,
         use_ood: bool = True,
     ) -> tuple[list[dict], list[dict]]:
-        results = self.model.predict(frame, conf=max(0.01, confidence_threshold * 0.5), agnostic_nms=True, verbose=False)
+        results = self.model.predict(frame, conf=max(0.01, confidence_threshold * 0.5), agnostic_nms=True, imgsz=416, verbose=False)
         detections: list[dict] = []
         unknowns: list[dict] = []
 
@@ -75,7 +75,7 @@ class ProductDetector:
                 elif use_ood and self.ood_guard is not None and cls_id in self.ood_guard.bank:
                     crop = self._crop(frame, x1, y1, x2, y2)
                     if crop is not None:
-                        known, ood_score = self.ood_guard.is_known(crop, cls_id)
+                        known, cls_id, ood_score = self.ood_guard.classify_and_verify(crop, cls_id)
                         if not known:
                             reason = "out_of_distribution"
 

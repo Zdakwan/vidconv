@@ -40,6 +40,44 @@ class OODGuard:
         print(f"[OOD] cls={cls_id} | score={s:.3f} | thresh={eff_thresh:.3f} -> {'KNOWN' if known else 'UNKNOWN'}", flush=True)
         return known, s
 
+    def classify_and_verify(self, crop_bgr, yolo_cls_id, margin=0.03):
+        import os, time
+        now = time.time()
+
+        # Cache pembacaan ood_thresh.txt tiap 1 detik agar tidak bikin lag
+        if not hasattr(self, "_cached_thresh") or (now - getattr(self, "_last_read", 0.0)) > 1.0:
+            eff_thresh = min(float(self.threshold) * 0.55, 0.45)
+            if os.path.exists("ood_thresh.txt"):
+                try:
+                    with open("ood_thresh.txt", "r", encoding="utf-8") as f:
+                        eff_thresh = float(f.read().strip())
+                except Exception:
+                    pass
+            self._cached_thresh = eff_thresh
+            self._last_read = now
+        eff_thresh = self._cached_thresh
+
+        if not hasattr(self, "_last_known"):
+            self._last_known = {}
+
+        emb = self.embed([crop_bgr])[0]
+        scores = {c: float((vecs @ emb).max()) for c, vecs in self.bank.items()}
+        ranked = sorted(scores.items(), key=lambda x: x[1], reverse=True)
+        best_cls, best_score = ranked[0]
+        yolo_score = scores.get(yolo_cls_id, 0.0)
+
+        # Hysteresis: jika kelas ini baru saja hijau (< 0.6 detik lalu), beri toleransi 0.06 agar tidak kedip merah
+        candidate_cls = best_cls if (best_cls != yolo_cls_id and (best_score - yolo_score) >= margin) else yolo_cls_id
+        candidate_score = scores.get(candidate_cls, best_score)
+        recently_known = (now - self._last_known.get(candidate_cls, 0.0)) < 0.6
+        active_thresh = max(0.10, eff_thresh - 0.06) if recently_known else eff_thresh
+
+        if candidate_score < active_thresh:
+            return False, yolo_cls_id, candidate_score
+
+        self._last_known[candidate_cls] = now
+        return True, candidate_cls, candidate_score
+
     def save(self, path):
         np.savez(path, threshold=self.threshold, **{f"c{k}": v for k, v in self.bank.items()})
 
