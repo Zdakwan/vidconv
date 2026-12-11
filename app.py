@@ -66,9 +66,11 @@ class SnapshotTrack:
 
 
 def unknown_log_row(unknown: dict, source: str | None = None) -> dict:
+    ood_val = unknown.get("ood_score")
     row = {
         "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "confidence": round(float(unknown.get("confidence", 0.0)), 3),
+        "ood_score": round(float(ood_val), 3) if ood_val is not None else None,
         "reason": unknown.get("reason", "-"),
         "area": int(unknown.get("area", 0)),
         "aspect_ratio": round(float(unknown.get("aspect_ratio", 0.0)), 3),
@@ -127,10 +129,10 @@ def sidebar() -> dict:
     st.sidebar.header("Konfigurasi")
     input_mode = st.sidebar.radio("Mode input", [MODE_UPLOAD, MODE_BROWSER, MODE_OPENCV])
     model_path_str = st.sidebar.text_input("Path model YOLO", value=str(DEFAULT_MODEL_PATH))
-    confidence = st.sidebar.slider("Confidence threshold", 0.05, 0.95, 0.50, 0.05)
+    confidence = st.sidebar.slider("Confidence threshold", 0.05, 0.95, 0.40, 0.05)
     min_area = st.sidebar.number_input("Minimum area bbox", min_value=100, max_value=100_000, value=1_500, step=100)
     use_ood = st.sidebar.checkbox("Aktifkan OOD Guard", value=True)
-    ood_threshold = st.sidebar.slider("OOD threshold", 0.10, 0.95, 0.40, 0.01)
+    ood_threshold = st.sidebar.slider("OOD threshold", 0.10, 0.95, 0.65, 0.01)
     open("ood_thresh.txt", "w", encoding="utf-8").write(f"{ood_threshold:.2f}")
     line_position = 55
     camera_index = 0
@@ -294,6 +296,7 @@ def analyze_image(
             {
                 "kelas": item.get("class_name", "unknown"),
                 "confidence": round(float(item.get("confidence", 0.0)), 3),
+                "ood_score": round(float(item["ood_score"]), 3) if item.get("ood_score") is not None else None,
                 "bbox": item.get("bbox"),
                 "alasan_unknown": item.get("reason") or "-",
             }
