@@ -13,8 +13,16 @@ from pathlib import Path
 
 import cv2
 
-CLASSES = ["Energen", "Good_Day", "Indocafe", "Kapal_Api", "Kopi_Gadjah", "Kopi_Luwak",
-           "Luwak_White_Coffe", "Maxtea", "Nutrisari", "Torabika"]
+# 7 kelas, urutan alfabet = urutan id di buat_dataset_v3.py / dataset.yaml
+CLASSES = ["Good_Day", "Indocafe", "Kapal_Api", "Kopi_Luwak",
+           "Luwak_White_Coffe", "Maxtea", "Torabika"]
+
+# peringatan bila dataset/ di laptop berisi kelas yang berbeda dari daftar di atas
+_d = Path("dataset")
+if _d.is_dir():
+    _ada = sorted(p.name for p in _d.iterdir() if p.is_dir())
+    if _ada and _ada != CLASSES:
+        print("PERINGATAN: kelas di dataset/ =", _ada, "\n            berbeda dari CLASSES di skrip ini.")
 
 if len(sys.argv) < 2 or sys.argv[1] not in CLASSES:
     print("Pakai: python ambil_sachet.py <Merek>\nPilihan:", ", ".join(CLASSES))

@@ -89,6 +89,49 @@ def split_groups(files, ratio=0.2):
     return train, val
 
 
+def grabcut_cadangan(img):
+    """Cadangan bila pemotongan latar polos gagal: GrabCut dengan kotak awal (margin 6%).
+    Mengembalikan (potongan, mask) atau None bila hasilnya tidak masuk akal."""
+    h, w = img.shape[:2]
+    s = min(1.0, 320.0 / max(h, w))
+    small = cv2.resize(img, (max(32, int(w * s)), max(32, int(h * s))), interpolation=cv2.INTER_AREA)
+    small = cv2.GaussianBlur(small, (5, 5), 0)
+    sh, sw = small.shape[:2]
+    mx, my = int(sw * 0.06), int(sh * 0.06)
+    gm = np.zeros((sh, sw), np.uint8)
+    try:
+        cv2.grabCut(small, gm, (mx, my, sw - 2 * mx, sh - 2 * my),
+                    np.zeros((1, 65)), np.zeros((1, 65)), 4, cv2.GC_INIT_WITH_RECT)
+    except cv2.error:
+        return None
+    fg = (((gm == 1) | (gm == 3)) * 255).astype(np.uint8)
+    fg = cv2.morphologyEx(fg, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+    n, lab, stats, _ = cv2.connectedComponentsWithStats(fg)
+    if n <= 1:
+        return None
+    k = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+    comp = ((lab == k) * 255).astype(np.uint8)
+    cnts, _ = cv2.findContours(comp, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    filled = np.zeros_like(comp)
+    cv2.drawContours(filled, cnts, -1, 255, -1)
+    frac = float(filled.mean()) / 255.0
+    if frac < 0.20 or frac > 0.97:
+        return None
+    filled = cv2.resize(filled, (w, h), interpolation=cv2.INTER_NEAREST)
+    x, y, bw, bh = cv2.boundingRect(filled)
+    if bw < 16 or bh < 16:
+        return None
+    return img[y:y + bh, x:x + bw], filled[y:y + bh, x:x + bw]
+
+
+def _cadangan_atau_utuh(img, full):
+    res = grabcut_cadangan(img)
+    if res is not None:
+        return res
+    fallback_count[0] += 1
+    return img, full
+
+
 def extract_foreground(img):
     """Potong bungkus dari latar polos; kalau gagal, pakai seluruh gambar."""
     h, w = img.shape[:2]
@@ -103,8 +146,7 @@ def extract_foreground(img):
     full = np.full((h, w), 255, np.uint8)
     fallback_count[1] += 1
     if n <= 1:
-        fallback_count[0] += 1
-        return img, full
+        return _cadangan_atau_utuh(img, full)
     k = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
     comp = ((lab == k) * 255).astype(np.uint8)
     cnts, _ = cv2.findContours(comp, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
@@ -112,8 +154,7 @@ def extract_foreground(img):
     cv2.drawContours(filled, cnts, -1, 255, -1)
     frac = float(filled.mean()) / 255.0
     if frac < 0.10 or frac > 0.95:
-        fallback_count[0] += 1
-        return img, full
+        return _cadangan_atau_utuh(img, full)
     x, y, bw, bh = cv2.boundingRect(filled)
     return img[y:y + bh, x:x + bw], filled[y:y + bh, x:x + bw]
 
@@ -345,7 +386,7 @@ def main():
     (a.out / "dataset.yaml").write_text(yaml.safe_dump(yaml_data, sort_keys=False), encoding="utf-8")
     pct = 100 * fallback_count[0] / max(1, fallback_count[1])
     print(f"kelas ({len(names)}): {names}")
-    print(f"foto yang gagal dipotong dari latar (dipakai utuh): {pct:.0f}%")
+    print(f"foto yang gagal dipotong (GrabCut pun gagal, dipakai utuh): {pct:.0f}%")
 
 
 if __name__ == "__main__":
