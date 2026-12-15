@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from collections import Counter, deque
 import io
@@ -406,7 +406,7 @@ def render_upload_results(results: list[dict], class_names: list[str]) -> None:
                 "jumlah objek": item["num_objects"],
                 "unknown": item["unknown_count"],
                 "sesuai": (
-                    ("✅" if item["predicted"] == item["expected"] else "❌") if item["expected"] else "-"
+                    ("?" if item["predicted"] == item["expected"] else "?") if item["expected"] else "-"
                 ),
             }
             for item in valid
@@ -456,7 +456,7 @@ def render_upload_results(results: list[dict], class_names: list[str]) -> None:
     grid = st.columns(3)
     for idx, item in enumerate(valid[(page - 1) * per_page : page * per_page]):
         with grid[idx % 3]:
-            caption = f"{item['name']} → {item['predicted']}"
+            caption = f"{item['name']} ? {item['predicted']}"
             if item["confidence"] is not None:
                 caption += f" ({item['confidence']:.2f})"
             if item["annotated"]:
@@ -764,7 +764,7 @@ def run_opencv_camera(detector: ProductDetector, settings: dict, class_names: li
 
 
 def main() -> None:
-    st.set_page_config(page_title="Deteksi Bungkus Minuman", page_icon="🥤", layout="wide")
+    st.set_page_config(page_title="Deteksi Bungkus Minuman", page_icon="??", layout="wide")
     st.title("Deteksi dan Counting Bungkus Produk Minuman")
 
     settings = sidebar()
