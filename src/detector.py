@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from collections import Counter, deque
 from pathlib import Path
@@ -165,7 +165,7 @@ class ProductDetector:
         return float(cv2.Laplacian(gray, cv2.CV_64F).var())
 
     def _predict_raw(self, frame: np.ndarray, conf_arg: float) -> list[tuple[int, int, int, int, float, int]]:
-        results = self.model.predict(frame, conf=conf_arg, iou=0.45, agnostic_nms=True, imgsz=416, verbose=False)
+        results = self.model.predict(frame, conf=conf_arg, iou=0.45, agnostic_nms=True, imgsz=320, verbose=False)
         raw_boxes: list[tuple[int, int, int, int, float, int]] = []
         for result in results:
             if result.boxes is None:

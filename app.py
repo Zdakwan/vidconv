@@ -626,7 +626,7 @@ class LatestFrame:
     """Thread kamera khusus agar model selalu memproses frame terbaru tanpa antrean buffer basi."""
 
     def __init__(self, src: int = 0, width: int = 640, height: int = 480) -> None:
-        self.cap = cv2.VideoCapture(src)
+        self.cap = cv2.VideoCapture(src); self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640); self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
         self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
         self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
         self.cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
