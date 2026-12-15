@@ -1,0 +1,159 @@
+ood_thresh.txt : ﻿0.68
+detect()       : (frame: 'np.ndarray', confidence_threshold: 'float' = 0.35, min_area: 'int' = 1500, min_aspect_ratio: 'float' = 0.25, max_aspect_ratio: 'float' = 4.0, use_ood: 'bool' = True, gamma: 'float' = 0.85, is_video: 'bool' = False) -> 'tuple[list[dict], list[dict]]'
+guardrail      : OODGuard
+
+== 14 foto: YOLO murni vs ProductDetector ==
+foto                               YOLO                       tanpa OOD  dengan OOD  ood_skor
+mages\Kopi_Luwak_1797247549125.jpg Kopi_Luwak 0.97            0d/0u      0d/0u       0.623
+mages\Kopi_Luwak_1797247564302.jpg Kopi_Luwak 0.97            0d/0u      0d/0u       0.606
+mages\Kopi_Luwak_1797247579817.jpg Kopi_Luwak 0.97            0d/0u      0d/0u       0.514
+mages\Kopi_Luwak_1797247598677.jpg Kopi_Luwak 0.81            1d/0u      0d/1u       0.535
+mages\Kopi_Luwak_1797247619541.jpg Kopi_Luwak 0.90            1d/0u      0d/1u       0.564
+mages\Kopi_Luwak_1797247641906.jpg Kopi_Luwak 0.83            1d/0u      0d/1u       0.528
+mages\Kopi_Luwak_1797247670146.jpg Kopi_Luwak 0.93            1d/0u      0d/1u       0.494
+mages\Kopi_Luwak_1797247688528.jpg Kopi_Luwak 0.96            0d/0u      0d/0u       0.541
+set\Energen\energen_coklat_001.jpg Energen 0.73               2d/0u      0d/2u       0.739
+set\Energen\energen_coklat_002.jpg Energen 0.93               1d/0u      1d/0u       0.858
+set\Energen\energen_coklat_003.jpg Energen 0.95               0d/0u      0d/0u       0.815
+set\Energen\energen_coklat_004.jpg Energen 0.96               0d/0u      0d/0u       0.791
+set\Energen\energen_coklat_005.jpg Energen 0.93               0d/0u      0d/0u       0.729
+set\Energen\energen_coklat_006.jpg Energen 0.92               0d/0u      0d/0u       0.812
+
+(d = deteksi, u = unknown. Kolom 'tanpa OOD' menunjukkan apakah kotak hilang sebelum atau sesudah guardrail.)
+
+== Isi detect() (maks. 160 baris) ==
+  1|     def detect(
+  2|         self,
+  3|         frame: np.ndarray,
+  4|         confidence_threshold: float = 0.35,
+  5|         min_area: int = 1_500,
+  6|         min_aspect_ratio: float = 0.25,
+  7|         max_aspect_ratio: float = 4.0,
+  8|         use_ood: bool = True,
+  9|         gamma: float = 0.85,
+ 10|         is_video: bool = False,
+ 11|     ) -> tuple[list[dict], list[dict]]:
+ 12|         h, w = frame.shape[:2]
+ 13|         face_boxes = self.human_guardrail.detect_faces(frame)
+ 14| 
+ 15|         conf_arg = max(0.08, min(0.18, confidence_threshold * 0.40))
+ 16|         raw_boxes = self._predict_raw(frame, conf_arg) if is_video else self._predict_with_closeup_fallback(frame, conf_arg)
+ 17| 
+ 18|         detections: list[dict] = []
+ 19|         unknowns: list[dict] = []
+ 20|         diag_confs: list[float] = []
+ 21|         diag_oods: list[float] = []
+ 22|         diag_laps: list[float] = []
+ 23|         drops = {"human_or_big": 0, "geom": 0, "conf": 0, "blur_skip": 0, "ood": 0}
+ 24|         ood_thresh = self._get_ood_threshold() if (use_ood and self.ood_guard is not None) else None
+ 25| 
+ 26|         for x1, y1, x2, y2, raw_conf, cls_id in raw_boxes:
+ 27|             x1, y1 = max(0, x1), max(0, y1)
+ 28|             x2, y2 = min(w, x2), min(h, y2)
+ 29| 
+ 30|             width = max(1, x2 - x1)
+ 31|             height = max(1, y2 - y1)
+ 32|             area = width * height
+ 33|             aspect_ratio = width / height
+ 34|             centroid = ((x1 + x2) // 2, (y1 + y2) // 2)
+ 35| 
+ 36|             if self.human_guardrail.should_drop(frame.shape, (x1, y1, x2, y2), face_boxes):
+ 37|                 drops["human_or_big"] += 1
+ 38|                 continue
+ 39| 
+ 40|             if area < min_area or not (min_aspect_ratio <= aspect_ratio <= max_aspect_ratio):
+ 41|                 drops["geom"] += 1
+ 42|                 continue
+ 43| 
+ 44|             diag_confs.append(round(raw_conf, 3))
+ 45|             conf = float(np.clip(raw_conf ** gamma, 0.0, 0.99))
+ 46| 
+ 47|             if conf < confidence_threshold:
+ 48|                 drops["conf"] += 1
+ 49|                 continue
+ 50| 
+ 51|             final_cls_id = cls_id
+ 52|             ood_score = None
+ 53| 
+ 54|             if use_ood and self.ood_guard is not None and self.ood_guard.bank:
+ 55|                 crop = self._crop(frame, x1, y1, x2, y2)
+ 56|                 if crop is None or crop.size == 0:
+ 57|                     continue
+ 58| 
+ 59|                 # Lapis 1: Gerbang kualitas frame (Laplacian) pada mode kamera
+ 60|                 if is_video:
+ 61|                     lap_val = self._laplacian_var(crop)
+ 62|                     diag_laps.append(round(lap_val, 1))
+ 63|                     if lap_val < self.sharpness_thresh:
+ 64|                         # Frame blur: lewati OOD/override agar tidak merusak voting
+ 65|                         held, held_cls = self.voter.hold_if_blurry(centroid)
+ 66|                         if not held or held_cls is None:
+ 67|                             drops["blur_skip"] += 1
+ 68|                             continue
+ 69|                         final_cls_id = held_cls
+ 70|                     else:
+ 71|                         if cls_id in self.ood_guard.bank:
+ 72|                             ood_score = float(self.ood_guard.score(crop, cls_id))
+ 73|                             is_known = not (ood_thresh is not None and ood_score < ood_thresh)
+ 74|                         else:
+ 75|                             is_known = True
+ 76| 
+ 77|                         if ood_score is not None:
+ 78|                             diag_oods.append(round(float(ood_score), 3))
+ 79| 
+ 80|                         is_known, final_cls_id = self.voter.update_sharp(
+ 81|                             centroid, is_known, final_cls_id, ood_score, ood_thresh
+ 82|                         )
+ 83|                         if not is_known:
+ 84|                             drops["ood"] += 1
+ 85|                             unknowns.append({
+ 86|                                 "bbox": (x1, y1, x2, y2),
+ 87|                                 "centroid": centroid,
+ 88|                                 "confidence": conf,
+ 89|                                 "class_name": "unknown",
+ 90|                                 "reason": f"ood_score={ood_score:.3f}" if ood_score is not None else "ood_rejected",
+ 91|                                 "area": area,
+ 92|                                 "aspect_ratio": aspect_ratio,
+ 93|                                 "ood_score": ood_score,
+ 94|                             })
+ 95|                             continue
+ 96|                 else:
+ 97|                     if cls_id in self.ood_guard.bank:
+ 98|                         ood_score = float(self.ood_guard.score(crop, cls_id))
+ 99|                         is_known = not (ood_thresh is not None and ood_score < ood_thresh)
+100|                     else:
+101|                         is_known = True
+102| 
+103|                     if not is_known:
+104|                         drops["ood"] += 1
+105|                         unknowns.append({
+106|                             "bbox": (x1, y1, x2, y2),
+107|                             "centroid": centroid,
+108|                             "confidence": conf,
+109|                             "class_name": "unknown",
+110|                             "reason": f"ood_score={ood_score:.3f}" if ood_score is not None else "ood_rejected",
+111|                             "area": area,
+112|                             "aspect_ratio": aspect_ratio,
+113|                             "ood_score": ood_score,
+114|                         })
+115|                         continue
+116| 
+117|             class_name = self.class_names[final_cls_id] if 0 <= final_cls_id < len(self.class_names) else "unknown"
+118|             detections.append({
+119|                 "bbox": (x1, y1, x2, y2),
+120|                 "centroid": centroid,
+121|                 "confidence": conf,
+122|                 "class_name": class_name,
+123|                 "reason": None,
+124|                 "area": area,
+125|                 "aspect_ratio": aspect_ratio,
+126|                 "ood_score": ood_score,
+127|             })
+128| 
+129|         self.last_diag = {
+130|             "raw_confs": diag_confs,
+131|             "ood_scores": diag_oods,
+132|             "lap_vars": diag_laps,
+133|             "drops": drops,
+134|         }
+135|         return detections, unknowns

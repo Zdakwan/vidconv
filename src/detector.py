@@ -105,7 +105,8 @@ class TemporalVoteTracker:
 
 class ProductDetector:
     def __init__(self, model_path: str | Path, class_names: list[str], ood_path: str | Path | None = None) -> None:
-        self.model = YOLO(str(model_path))
+        self.model_path = str(model_path)
+        self.model = YOLO(self.model_path)
         model_names = [self.model.names[i] for i in sorted(self.model.names)]
         if list(class_names) != model_names:
             print(f"[PERINGATAN] kelas config ({len(class_names)}) berbeda dari kelas model ({len(model_names)}); memakai nama dari model")
@@ -115,7 +116,7 @@ class ProductDetector:
         self._last_thresh_read: float = 0.0
 
         self.preprocessor = SachetPreprocessor()
-        self.human_guardrail = FaceAndGeometryGuardrail(max_area_ratio=0.55, face_iof_threshold=0.45)
+        self.human_guardrail = FaceAndGeometryGuardrail(max_area_ratio=0.97, face_iof_threshold=0.45)
         self.voter = TemporalVoteTracker(window=8, min_votes=3, max_dist=130.0, ttl=0.85)
         self.sharpness_thresh: float = 40.0
         self.last_diag: dict = {"raw_confs": [], "ood_scores": [], "lap_vars": [], "drops": {}}
@@ -165,7 +166,8 @@ class ProductDetector:
         return float(cv2.Laplacian(gray, cv2.CV_64F).var())
 
     def _predict_raw(self, frame: np.ndarray, conf_arg: float) -> list[tuple[int, int, int, int, float, int]]:
-        results = self.model.predict(frame, conf=conf_arg, iou=0.45, agnostic_nms=True, imgsz=320, verbose=False)
+        img_sz = 320 if self.model_path.lower().endswith(".onnx") else 640
+        results = self.model.predict(frame, conf=conf_arg, iou=0.45, agnostic_nms=True, imgsz=img_sz, verbose=False)
         raw_boxes: list[tuple[int, int, int, int, float, int]] = []
         for result in results:
             if result.boxes is None:
@@ -181,13 +183,13 @@ class ProductDetector:
             return raw_boxes
 
         h, w = frame.shape[:2]
-        scale = min(1.0, 220.0 / max(h, w))
+        scale = min(1.0, 180.0 / max(h, w))
         sw = max(16, int(round(w * scale)))
         sh = max(16, int(round(h * scale)))
         small = cv2.resize(frame, (sw, sh), interpolation=cv2.INTER_AREA) if scale < 1.0 else frame
 
         rng = np.random.default_rng(42)
-        canvas = rng.integers(80, 170, (sh * 3, sw * 3, 3), dtype=np.uint8)
+        canvas = rng.integers(80, 170, (sh * 4, sw * 4, 3), dtype=np.uint8)
         canvas[sh : sh * 2, sw : sw * 2] = small
 
         mapped: list[tuple[int, int, int, int, float, int]] = []
@@ -270,11 +272,7 @@ class ProductDetector:
                             continue
                         final_cls_id = held_cls
                     else:
-                        if hasattr(self.ood_guard, "classify_and_verify"):
-                            is_known, final_cls_id, ood_score = self.ood_guard.classify_and_verify(
-                                crop, cls_id, margin=0.12
-                            )
-                        elif cls_id in self.ood_guard.bank:
+                        if cls_id in self.ood_guard.bank:
                             ood_score = float(self.ood_guard.score(crop, cls_id))
                             is_known = not (ood_thresh is not None and ood_score < ood_thresh)
                         else:
@@ -288,13 +286,19 @@ class ProductDetector:
                         )
                         if not is_known:
                             drops["ood"] += 1
+                            unknowns.append({
+                                "bbox": (x1, y1, x2, y2),
+                                "centroid": centroid,
+                                "confidence": conf,
+                                "class_name": "unknown",
+                                "reason": f"ood_score={ood_score:.3f}" if ood_score is not None else "ood_rejected",
+                                "area": area,
+                                "aspect_ratio": aspect_ratio,
+                                "ood_score": ood_score,
+                            })
                             continue
                 else:
-                    if hasattr(self.ood_guard, "classify_and_verify"):
-                        is_known, final_cls_id, ood_score = self.ood_guard.classify_and_verify(
-                            crop, cls_id, margin=0.12
-                        )
-                    elif cls_id in self.ood_guard.bank:
+                    if cls_id in self.ood_guard.bank:
                         ood_score = float(self.ood_guard.score(crop, cls_id))
                         is_known = not (ood_thresh is not None and ood_score < ood_thresh)
                     else:
@@ -302,6 +306,16 @@ class ProductDetector:
 
                     if not is_known:
                         drops["ood"] += 1
+                        unknowns.append({
+                            "bbox": (x1, y1, x2, y2),
+                            "centroid": centroid,
+                            "confidence": conf,
+                            "class_name": "unknown",
+                            "reason": f"ood_score={ood_score:.3f}" if ood_score is not None else "ood_rejected",
+                            "area": area,
+                            "aspect_ratio": aspect_ratio,
+                            "ood_score": ood_score,
+                        })
                         continue
 
             class_name = self.class_names[final_cls_id] if 0 <= final_cls_id < len(self.class_names) else "unknown"

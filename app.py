@@ -123,14 +123,56 @@ def resolve_model_path(raw_path: str) -> Path:
     return path
 
 
+
+PRODUCER_MAP = {
+    "Kapal_Api": "PT Santos Jaya Abadi",
+    "Good_Day": "PT Santos Jaya Abadi",
+    "Energen": "PT Mayora Indah Tbk",
+    "Torabika": "PT Mayora Indah Tbk",
+    "Kopi_Luwak": "PT Java Prima Abadi",
+    "Luwak_White_Coffe": "PT Java Prima Abadi",
+    "Indocafe": "PT Sari Incofood Corporation",
+    "Maxtea": "PT Sari Incofood Corporation",
+}
+SACHET_WEIGHT_GRAM = 2.0  # Asumsi 2 gram (0,002 kg) per sachet sesuai Bab II.3 Proposal EPR-Lens
+
 def sidebar() -> dict:
     st.sidebar.header("Konfigurasi")
     input_mode = st.sidebar.radio("Mode input", [MODE_UPLOAD, MODE_BROWSER, MODE_OPENCV])
-    model_path_str = st.sidebar.text_input("Path model YOLO", value=str(DEFAULT_MODEL_PATH))
-    confidence = st.sidebar.slider("Confidence threshold", 0.05, 0.95, 0.35, 0.05)
+    _model_candidates = sorted(
+        [str(p) for p in Path("models").glob("*.onnx")]
+        + [str(p) for p in Path("models").glob("*.pt")]
+    )
+    if not _model_candidates:
+        _model_candidates = [str(MODEL_PATH)]
+    _pilihan_model = st.sidebar.selectbox(
+        "Pilih Model YOLO",
+        options=_model_candidates + ["Input path manual..."],
+        index=0,
+        help="Pilih bobot model inferensi: best.onnx (lebih cepat di CPU/real-time) atau best.pt (PyTorch standar).",
+    )
+    if _pilihan_model == "Input path manual...":
+        model_path_str = st.sidebar.text_input("Path model YOLO", value=str(MODEL_PATH))
+    else:
+        model_path_str = _pilihan_model
+    confidence = st.sidebar.slider(
+        "Confidence threshold",
+        0.05,
+        0.95,
+        0.25,
+        0.05,
+        help="Batas minimum tingkat keyakinan model YOLOv8n (0.05–0.95) untuk menerima deteksi merek sachet. Nilai lebih rendah mendeteksi kemasan buram/miring, nilai lebih tinggi mengurangi salah deteksi.",
+    )
     min_area = st.sidebar.number_input("Minimum area bbox", min_value=100, max_value=100_000, value=1_500, step=100)
     use_ood = st.sidebar.checkbox("Aktifkan OOD Guard", value=True)
-    ood_threshold = st.sidebar.slider("OOD threshold", 0.10, 0.95, 0.60, 0.01)
+    ood_threshold = st.sidebar.slider(
+        "OOD threshold",
+        0.10,
+        0.95,
+        0.60,
+        0.01,
+        help="Ambang batas penyaring objek asing (OOD Guard berbasis embedding MobileNetV3-small). Objek dengan skor kemiripan di bawah batas ini ditolak sebagai Unknown agar benda luar daftar tidak ikut terhitung.",
+    )
     open("ood_thresh.txt", "w", encoding="utf-8").write(f"{ood_threshold:.2f}")
     line_position = 55
     camera_index = 0
@@ -153,17 +195,30 @@ def render_state_metrics(counts: dict[str, int], unknown_count: int) -> None:
     total_known = sum(counts.values())
     total_all = total_known + unknown_count
     error_rate = (unknown_count / total_all) if total_all else 0.0
+    total_weight_kg = (total_known * SACHET_WEIGHT_GRAM) / 1000.0
+    fps_now = st.session_state.get("live_fps", 0.0)
 
-    cols = st.columns(4)
-    cols[0].metric("Total produk", total_known)
-    cols[1].metric("Unknown", unknown_count)
-    cols[2].metric("Total objek", total_all)
-    cols[3].metric("Error rate", f"{error_rate:.2%}")
+    cols = st.columns(5)
+    cols[0].metric("Total produk", f"{total_known} unit")
+    cols[1].metric("Estimasi bobot", f"{total_weight_kg:.3f} kg", help="Konversi rata-rata 2 gram (0,002 kg) per sachet sesuai Bab II.3 Proposal EPR-Lens")
+    cols[2].metric("Unknown (OOD)", f"{unknown_count} unit")
+    cols[3].metric("Kecepatan", f"{fps_now:.1f} FPS" if fps_now > 0 else "Siap")
+    cols[4].metric("Rasio Unknown", f"{error_rate:.2%}")
 
     if counts:
-        count_cols = st.columns(min(len(counts), 6))
+        count_cols = st.columns(min(len(counts), 4))
         for idx, (name, value) in enumerate(counts.items()):
-            count_cols[idx % len(count_cols)].metric(name, value)
+            w_gram = value * SACHET_WEIGHT_GRAM
+            count_cols[idx % len(count_cols)].metric(name, f"{value} unit", f"{w_gram:.0f} g")
+
+        producer_totals: dict[str, int] = {}
+        for brand, qty in counts.items():
+            pt = PRODUCER_MAP.get(brand, "Produsen Lainnya")
+            producer_totals[pt] = producer_totals.get(pt, 0) + qty
+        st.caption("Rekap Ketertelusuran EPR per Produsen FMCG (4 PT)")
+        pt_cols = st.columns(len(producer_totals))
+        for idx, (pt_name, pt_qty) in enumerate(producer_totals.items()):
+            pt_cols[idx].metric(pt_name, f"{pt_qty} unit", f"{(pt_qty * SACHET_WEIGHT_GRAM)/1000.0:.3f} kg")
 
 
 def render_metrics() -> None:
@@ -173,12 +228,20 @@ def render_metrics() -> None:
 
 def render_product_logs(logs: list[dict], show_download: bool = False) -> None:
     if logs:
-        df = pd.DataFrame(logs[-50:])
+        enriched_logs = [
+            {
+                **row,
+                "produsen_fmcg": PRODUCER_MAP.get(row.get("class_name", row.get("label", "")), "Lainnya"),
+                "estimasi_bobot_gram": SACHET_WEIGHT_GRAM,
+            }
+            for row in logs
+        ]
+        df = pd.DataFrame(enriched_logs[-50:])
         st.dataframe(df, hide_index=True, **STRETCH)
         if show_download:
             st.download_button(
-                "Download data produk (CSV)",
-                pd.DataFrame(logs).to_csv(index=False).encode("utf-8"),
+                "Download Laporan EPR-ESG (CSV)",
+                pd.DataFrame(enriched_logs).to_csv(index=False).encode("utf-8"),
                 file_name=f"data_produk_{datetime.now():%Y%m%d_%H%M%S}.csv",
                 mime="text/csv",
                 key="dl_prod_csv",
@@ -737,6 +800,7 @@ def run_opencv_camera(detector: ProductDetector, settings: dict, class_names: li
             st.session_state.chart_rows.append({**counter.counts, "unknown": counter.unknown_count})
             st.session_state.chart_rows = st.session_state.chart_rows[-300:]
 
+            st.session_state["live_fps"] = 1.0 / max(1e-6, time.perf_counter() - t0)
             frame_idx += 1
             if frame_idx % 5 == 0:
                 chart_slot.line_chart(pd.DataFrame(st.session_state.chart_rows[-100:]))
@@ -764,8 +828,9 @@ def run_opencv_camera(detector: ProductDetector, settings: dict, class_names: li
 
 
 def main() -> None:
-    st.set_page_config(page_title="Deteksi Bungkus Minuman", page_icon="??", layout="wide")
-    st.title("Deteksi dan Counting Bungkus Produk Minuman")
+    st.set_page_config(page_title="EPR-Lens (SI-RESIK) — DLHK Sidoarjo", page_icon="♻️", layout="wide")
+    st.title("EPR-Lens (SI-RESIK): Sistem Ketertelusuran Residu Kemasan Sachet")
+    st.caption("Falsafah Hamemayu Hayuning Bawana · Mitra: DLHK Kabupaten Sidoarjo · Clean Inside, Green Outside")
 
     settings = sidebar()
 
