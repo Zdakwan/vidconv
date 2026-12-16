@@ -14,6 +14,7 @@ import cv2
 import numpy as np
 import pandas as pd
 import streamlit as st
+from streamlit.errors import StreamlitAPIException
 
 try:
     import av
@@ -156,7 +157,7 @@ def sidebar() -> dict:
         + [str(p) for p in Path("models").glob("*.pt")]
     )
     if not _model_candidates:
-        _model_candidates = [str(MODEL_PATH)]
+        _model_candidates = [str(DEFAULT_MODEL_PATH)]
     _pilihan_model = st.sidebar.selectbox(
         "Pilih Model YOLO",
         options=_model_candidates + ["Input path manual..."],
@@ -164,7 +165,7 @@ def sidebar() -> dict:
         help="Pilih bobot model inferensi: best.onnx (lebih cepat di CPU/real-time) atau best.pt (PyTorch standar).",
     )
     if _pilihan_model == "Input path manual...":
-        model_path_str = st.sidebar.text_input("Path model YOLO", value=str(MODEL_PATH))
+        model_path_str = st.sidebar.text_input("Path model YOLO", value=str(DEFAULT_MODEL_PATH))
     else:
         model_path_str = _pilihan_model
     confidence = st.sidebar.slider(
@@ -670,14 +671,19 @@ def run_browser_camera(detector: ProductDetector, settings: dict, class_names: l
         "Kamera dibuka dari browser pengguna (WebRTC). Jika video tidak muncul di Streamlit Cloud, "
         "tambahkan TURN server di secrets (`ice_servers`) atau gunakan mode Upload gambar."
     )
-    ctx = webrtc_streamer(
-        key="browser-camera",
-        mode=WebRtcMode.SENDRECV,
-        rtc_configuration=RTCConfiguration({"iceServers": get_ice_servers()}),
-        video_processor_factory=lambda: BrowserCameraProcessor(detector, settings, class_names),
-        media_stream_constraints={"video": True, "audio": False},
-        async_processing=True,
-    )
+    try:
+        ctx = webrtc_streamer(
+            key="browser-camera",
+            mode=WebRtcMode.SENDRECV,
+            rtc_configuration=RTCConfiguration({"iceServers": get_ice_servers()}),
+            video_processor_factory=lambda: BrowserCameraProcessor(detector, settings, class_names),
+            media_stream_constraints={"video": True, "audio": False},
+            async_processing=True,
+        )
+    except StreamlitAPIException as exc:
+        st.warning(f"Komponen WebRTC tidak dapat dimuat ({exc}). Beralih ke mode snapshot kamera browser.")
+        run_browser_snapshot(detector, settings, class_names)
+        return
 
     if ctx.video_processor:
         ctx.video_processor.update_settings(settings)
