@@ -143,7 +143,7 @@ def sidebar() -> dict:
 
     _mode_presets = {
         "Upload gambar / folder": (0.45, 0.50),
-        "Browser camera - Streamlit Cloud": (0.60, 0.52),
+        "Browser camera - Streamlit Cloud": (0.72, 0.55),
         "OpenCV camera - local runtime": (0.70, 0.55),
     }
     _preset_conf, _preset_ood = _mode_presets.get(input_mode, (0.45, 0.50))
@@ -181,7 +181,7 @@ def sidebar() -> dict:
     
     _mode_presets = {
         "Upload gambar / folder": (0.45, 0.50),
-        "Browser camera - Streamlit Cloud": (0.60, 0.52),
+        "Browser camera - Streamlit Cloud": (0.72, 0.55),
         "OpenCV camera - local runtime": (0.70, 0.55),
     }
     _preset_conf, _preset_ood = _mode_presets.get(input_mode, (0.45, 0.50))
