@@ -139,6 +139,18 @@ SACHET_WEIGHT_GRAM = 2.0  # Asumsi 2 gram (0,002 kg) per sachet sesuai Bab II.3 
 def sidebar() -> dict:
     st.sidebar.header("Konfigurasi")
     input_mode = st.sidebar.radio("Mode input", [MODE_UPLOAD, MODE_BROWSER, MODE_OPENCV])
+
+    _mode_presets = {
+        "Upload gambar / folder": (0.45, 0.50),
+        "Browser camera - Streamlit Cloud": (0.60, 0.52),
+        "OpenCV camera - local runtime": (0.70, 0.55),
+    }
+    _preset_conf, _preset_ood = _mode_presets.get(input_mode, (0.45, 0.50))
+    if st.session_state.get("_last_input_mode") != input_mode:
+        st.session_state["_last_input_mode"] = input_mode
+        st.session_state["conf_slider"] = _preset_conf
+        st.session_state["ood_slider"] = _preset_ood
+
     _model_candidates = sorted(
         [str(p) for p in Path("models").glob("*.onnx")]
         + [str(p) for p in Path("models").glob("*.pt")]
@@ -162,7 +174,21 @@ def sidebar() -> dict:
         0.25,
         0.05,
         help="Batas minimum tingkat keyakinan model YOLOv8n (0.05–0.95) untuk menerima deteksi merek sachet. Nilai lebih rendah mendeteksi kemasan buram/miring, nilai lebih tinggi mengurangi salah deteksi.",
+        key="conf_slider",
     )
+
+    
+    _mode_presets = {
+        "Upload gambar / folder": (0.45, 0.50),
+        "Browser camera - Streamlit Cloud": (0.60, 0.52),
+        "OpenCV camera - local runtime": (0.70, 0.55),
+    }
+    _preset_conf, _preset_ood = _mode_presets.get(input_mode, (0.45, 0.50))
+    if st.session_state.get("_last_input_mode") != input_mode:
+        st.session_state["_last_input_mode"] = input_mode
+        st.session_state["conf_slider"] = _preset_conf
+        st.session_state["ood_slider"] = _preset_ood
+
     min_area = st.sidebar.number_input("Minimum area bbox", min_value=100, max_value=100_000, value=1_500, step=100)
     use_ood = st.sidebar.checkbox("Aktifkan OOD Guard", value=True)
     ood_threshold = st.sidebar.slider(
@@ -172,6 +198,7 @@ def sidebar() -> dict:
         0.60,
         0.01,
         help="Ambang batas penyaring objek asing (OOD Guard berbasis embedding MobileNetV3-small). Objek dengan skor kemiripan di bawah batas ini ditolak sebagai Unknown agar benda luar daftar tidak ikut terhitung.",
+        key="ood_slider",
     )
     open("ood_thresh.txt", "w", encoding="utf-8").write(f"{ood_threshold:.2f}")
     line_position = 55
@@ -231,7 +258,7 @@ def render_product_logs(logs: list[dict], show_download: bool = False) -> None:
         enriched_logs = [
             {
                 **row,
-                "produsen_fmcg": PRODUCER_MAP.get(row.get("class_name", row.get("label", "")), "Lainnya"),
+                "produsen_fmcg": PRODUCER_MAP.get(row.get("class_name", row.get("label", "")), {"Energen":"PT Mayora Indah Tbk","Torabika":"PT Mayora Indah Tbk","Kapal_Api":"PT Santos Jaya Abadi","Good_Day":"PT Santos Jaya Abadi","Indocafe":"PT Sari Incofood Corporation","Kopi_Luwak":"PT Java Prima Abadi","Luwak_White_Coffe":"PT Java Prima Abadi","Maxtea":"PT Sari Incofood Corporation"}.get(str(row.get("class_name", row.get("label", ""))).strip(), "Lainnya")),
                 "estimasi_bobot_gram": SACHET_WEIGHT_GRAM,
             }
             for row in logs

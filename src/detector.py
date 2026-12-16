@@ -116,7 +116,7 @@ class ProductDetector:
         self._last_thresh_read: float = 0.0
 
         self.preprocessor = SachetPreprocessor()
-        self.human_guardrail = FaceAndGeometryGuardrail(max_area_ratio=0.72, face_iof_threshold=0.45)
+        self.human_guardrail = FaceAndGeometryGuardrail(max_area_ratio=0.99, face_iof_threshold=0.45)
         self.voter = TemporalVoteTracker(window=8, min_votes=3, max_dist=130.0, ttl=0.85)
         self.sharpness_thresh: float = 40.0
         self.last_diag: dict = {"raw_confs": [], "ood_scores": [], "lap_vars": [], "drops": {}}
