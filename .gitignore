@@ -18,3 +18,8 @@ ood_test/
 
 generated_dataset_v3/
 *.tar.gz
+
+runs_lokal/
+generated_dataset_v3/
+hasil_perbaiki_ood.txt
+
