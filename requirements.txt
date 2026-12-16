@@ -10,3 +10,4 @@ pandas>=2.2,<3
 Pillow
 PyYAML
 av
+onnxruntime
