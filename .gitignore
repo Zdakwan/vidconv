@@ -23,3 +23,9 @@ runs_lokal/
 generated_dataset_v3/
 hasil_perbaiki_ood.txt
 
+
+models/best_baru.pt
+models/best_sebelum_latih_lokal.pt
+models/ood_bank_lama.npz
+hasil_perbaiki_ood.txt
+
