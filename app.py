@@ -629,6 +629,9 @@ class BrowserCameraProcessor(VideoProcessorBase):
             self.settings = dict(settings)
 
     def recv(self, frame):
+        self._webrtc_skip = getattr(self, '_webrtc_skip', 0) + 1
+        if self._webrtc_skip % 2 == 0 and hasattr(self, '_last_annotated'):
+            return av.VideoFrame.from_ndarray(self._last_annotated, format='bgr24')
         image = frame.to_ndarray(format="bgr24")
         with self.lock:
             settings = dict(self.settings)
@@ -650,6 +653,7 @@ class BrowserCameraProcessor(VideoProcessorBase):
             self.chart_rows = self.chart_rows[-300:]
 
         output = draw_overlay(image, detections, tracks, line_y)
+        self._last_annotated = output
         return av.VideoFrame.from_ndarray(output, format="bgr24")
 
     def snapshot(self) -> dict:
@@ -673,11 +677,13 @@ def run_browser_camera(detector: ProductDetector, settings: dict, class_names: l
     )
     try:
         ctx = webrtc_streamer(
+        video_html_attrs={"style": {"width": "100%"}, "autoPlay": True, "muted": True},
+        
             key="browser-camera",
             mode=WebRtcMode.SENDRECV,
             rtc_configuration=RTCConfiguration({"iceServers": get_ice_servers()}),
             video_processor_factory=lambda: BrowserCameraProcessor(detector, settings, class_names),
-            media_stream_constraints={"video": True, "audio": False},
+            media_stream_constraints={"video": {"width": {"ideal": 480}, "height": {"ideal": 360}, "frameRate": {"ideal": 15}}, "audio": False},
             async_processing=True,
         )
     except StreamlitAPIException as exc:
