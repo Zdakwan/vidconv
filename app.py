@@ -644,6 +644,7 @@ class BrowserCameraProcessor(VideoProcessorBase):
             is_video=True,
         )
 
+        all_for_draw = list(detections) + list(unknowns)
         with self.lock:
             tracks = self.tracker.update(detections)
             self.counter.apply(tracks, line_y)
@@ -652,7 +653,7 @@ class BrowserCameraProcessor(VideoProcessorBase):
             self.chart_rows.append({**self.counter.counts, "unknown": self.counter.unknown_count})
             self.chart_rows = self.chart_rows[-300:]
 
-        output = draw_overlay(image, detections, tracks, line_y)
+        output = draw_overlay(image, all_for_draw, tracks, line_y)
         self._last_annotated = output
         return av.VideoFrame.from_ndarray(output, format="bgr24")
 
@@ -832,7 +833,7 @@ def run_opencv_camera(detector: ProductDetector, settings: dict, class_names: li
             st.session_state.unknown_logs.extend(unknown_log_row(item) for item in unknowns)
             st.session_state.unknown_logs = st.session_state.unknown_logs[-200:]
 
-            output = cv2.cvtColor(draw_overlay(frame, detections, tracks, line_y), cv2.COLOR_BGR2RGB)
+            output = cv2.cvtColor(draw_overlay(frame, list(detections) + list(unknowns), tracks, line_y), cv2.COLOR_BGR2RGB)
             video_slot.image(output, channels="RGB", **STRETCH)
 
             counter = st.session_state.counter
