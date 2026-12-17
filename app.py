@@ -215,6 +215,7 @@ def sidebar() -> dict:
         "line_position": int(line_position),
         "min_area": int(min_area),
         "use_ood": use_ood,
+        "ood_threshold": float(ood_threshold),
         "camera_index": camera_index,
     }
 
@@ -636,6 +637,9 @@ class BrowserCameraProcessor(VideoProcessorBase):
         with self.lock:
             settings = dict(self.settings)
         line_y = int(image.shape[0] * settings["line_position"] / 100)
+        if "ood_threshold" in settings:
+            self.detector._cached_ood_thresh = float(settings["ood_threshold"])
+            self.detector._last_thresh_read = time.time()
         detections, unknowns = self.detector.detect(
             image,
             confidence_threshold=settings["confidence"],
