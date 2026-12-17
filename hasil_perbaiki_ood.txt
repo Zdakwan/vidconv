@@ -1,22 +1,22 @@
-Foto asli per kelas (dipakai/ditahan untuk uji): {'Good_Day': '1/0', 'Kapal_Api': '31/7', 'Kopi_Luwak': '16/4', 'Luwak_White_Coffe': '17/4', 'Maxtea': '1/0'}
+Foto asli per kelas (dipakai/ditahan untuk uji): {'Good_Day': '4/1', 'Kapal_Api': '31/7', 'Kopi_Luwak': '16/4', 'Luwak_White_Coffe': '17/4', 'Maxtea': '1/0'}
 
 == 1. Kotak hilang di tahap mana (tanpa OOD) ==
-foto 1: normal 0d | tanpa penjaga manusia 1d | drops={'human_or_big': 1}
-foto 2: normal 0d | tanpa penjaga manusia 1d | drops={'human_or_big': 1}
-foto 3: normal 0d | tanpa penjaga manusia 1d | drops={'human_or_big': 1}
-foto 4: normal 0d | tanpa penjaga manusia 1d | drops={'human_or_big': 1}
-foto 5: normal 1d | tanpa penjaga manusia 2d | drops={'human_or_big': 1}
+foto 1: normal 2d | tanpa penjaga manusia 2d | drops={}
+foto 2: normal 1d | tanpa penjaga manusia 1d | drops={}
+foto 3: normal 1d | tanpa penjaga manusia 1d | drops={}
+foto 4: normal 1d | tanpa penjaga manusia 1d | drops={}
+foto 5: normal 1d | tanpa penjaga manusia 1d | drops={'conf': 1}
 foto 6: normal 1d | tanpa penjaga manusia 1d | drops={}
-foto 7: normal 0d | tanpa penjaga manusia 1d | drops={'human_or_big': 1}
-foto 8: normal 0d | tanpa penjaga manusia 1d | drops={'human_or_big': 1}
+foto 7: normal 0d | tanpa penjaga manusia 0d | drops={}
+foto 8: normal 1d | tanpa penjaga manusia 1d | drops={}
 
 == 2. Skor OOD foto asli yang ditahan (bank LAMA) ==
-jumlah 15 | min 0.787 | median 0.939 | maks 0.980
+jumlah 16 | min 0.787 | median 0.941 | maks 1.000
 objek asing ood_test (27): median 0.720 | maks 0.790
 
 == 3. Setelah potongan asli ditambahkan ==
-foto ditahan: min 0.787 | median 0.939 | maks 0.980
+foto ditahan: min 0.787 | median 0.941 | maks 1.000
 objek asing : median 0.720 | maks 0.790
 
 [OK] models/ood_bank.npz diperbarui (cadangan: models/ood_bank_lama.npz)
-[OK] ood_thresh.txt otomatis disetel ke 0.66 (p10 foto asli = 0.842)
+[OK] ood_thresh.txt otomatis disetel ke 0.66 (p10 foto asli = 0.845)
