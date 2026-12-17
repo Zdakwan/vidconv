@@ -893,7 +893,7 @@ def main() -> None:
         st.error(f"Gagal memuat model: {exc}")
         return
 
-    class_names = detector.class_names
+    class_names = [c for c in detector.class_names if c.strip().lower() != "indocafe"]
     init_state(class_names)
 
     with st.sidebar.expander("Kelas yang dikenali model"):
