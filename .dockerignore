@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.git/
+.gitignore
+peta_proyek.py
+peta_vidconv.txt
+*.mp4
+*.avi
