@@ -132,7 +132,6 @@ PRODUCER_MAP = {
     "Torabika": "PT Mayora Indah Tbk",
     "Kopi_Luwak": "PT Java Prima Abadi",
     "Luwak_White_Coffe": "PT Java Prima Abadi",
-    "Indocafe": "PT Sari Incofood Corporation",
     "Maxtea": "PT Sari Incofood Corporation",
 }
 SACHET_WEIGHT_GRAM = 2.0  # Asumsi 2 gram (0,002 kg) per sachet sesuai Bab II.3 Proposal EPR-Lens
@@ -260,7 +259,7 @@ def render_product_logs(logs: list[dict], show_download: bool = False) -> None:
         enriched_logs = [
             {
                 **row,
-                "produsen_fmcg": PRODUCER_MAP.get(row.get("class_name", row.get("label", "")), {"Energen":"PT Mayora Indah Tbk","Torabika":"PT Mayora Indah Tbk","Kapal_Api":"PT Santos Jaya Abadi","Good_Day":"PT Santos Jaya Abadi","Indocafe":"PT Sari Incofood Corporation","Kopi_Luwak":"PT Java Prima Abadi","Luwak_White_Coffe":"PT Java Prima Abadi","Maxtea":"PT Sari Incofood Corporation"}.get(str(row.get("class_name", row.get("label", ""))).strip(), "Lainnya")),
+                "produsen_fmcg": PRODUCER_MAP.get(row.get("class_name", row.get("label", "")), {"Energen":"PT Mayora Indah Tbk","Torabika":"PT Mayora Indah Tbk","Kapal_Api":"PT Santos Jaya Abadi","Good_Day":"PT Santos Jaya Abadi","Kopi_Luwak":"PT Java Prima Abadi","Luwak_White_Coffe":"PT Java Prima Abadi","Maxtea":"PT Sari Incofood Corporation"}.get(str(row.get("class_name", row.get("label", ""))).strip(), "Lainnya")),
                 "estimasi_bobot_gram": SACHET_WEIGHT_GRAM,
             }
             for row in logs

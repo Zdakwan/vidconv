@@ -26,7 +26,6 @@ IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 DEFAULT_CLASS_NAMES = [
     "Energen",
     "Good_Day",
-    "Indocafe",
     "Kapal_Api",
     "Kopi_Luwak",
     "Luwak_White_Coffe",
