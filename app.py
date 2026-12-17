@@ -630,7 +630,7 @@ class BrowserCameraProcessor(VideoProcessorBase):
 
     def recv(self, frame):
         self._webrtc_skip = getattr(self, '_webrtc_skip', 0) + 1
-        if self._webrtc_skip % 2 == 0 and hasattr(self, '_last_annotated'):
+        if self._webrtc_skip % 4 != 1 and hasattr(self, '_last_annotated'):
             return av.VideoFrame.from_ndarray(self._last_annotated, format='bgr24')
         image = frame.to_ndarray(format="bgr24")
         with self.lock:
@@ -683,7 +683,7 @@ def run_browser_camera(detector: ProductDetector, settings: dict, class_names: l
             mode=WebRtcMode.SENDRECV,
             rtc_configuration=RTCConfiguration({"iceServers": get_ice_servers()}),
             video_processor_factory=lambda: BrowserCameraProcessor(detector, settings, class_names),
-            media_stream_constraints={"video": {"width": {"ideal": 480}, "height": {"ideal": 360}, "frameRate": {"ideal": 15}}, "audio": False},
+            media_stream_constraints={"video": {"width": {"ideal": 320}, "height": {"ideal": 240}, "frameRate": {"ideal": 12}}, "audio": False},
             async_processing=True,
         )
     except StreamlitAPIException as exc:
